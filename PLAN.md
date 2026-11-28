@@ -519,7 +519,7 @@ Total about $40 without Kimi, about $90–120 with it; the Kimi range is a guess
   - Ciphered Letters varies by model: Sonnet 0.90 / 0.34 / 0.60 (AB / AG / WDC; answered 0.90 / 0.95 / 0.97, Sonnet refuses some), Kimi 0.44 / 0.14 / 0.48, GPT-5.6 Luna 0.38 / 0.09 / 0.42, GPT-6 Luna 0.08 / 0.34 / 0.57, Haiku 5.5 0.26 / 0.03 / 0.16, Haiku 4.5 0.07 / 0.13 / 0.04.
   - Statuses: Haiku 4.5 hit the 32k output cap on 3 of 36 calls (Abt-Buy Ciphered Letters batch 3, Scrambled batches 1–2; $0.16 each). The visible text is a few hundred characters cut off mid-list, so the output went to thinking far past `budget_tokens=1024`. Haiku 5.5 refused 4 of 6 WDC Ciphered Words / Ciphered Letters batches and Sonnet 2. Kimi and GPT-5.6 Luna: no refusal, truncation or parse failure.
   - Interpretation (what decoding means for the matching results) waits for the interpretation stopping point, with John.
-- **Next:** resume D.8 on WDC (5 fits left, about 1 h; command in D.8), then `05`/`06`.
+- **Next:** interpretation stopping point (decode test and D.8 against the claim; results-section rewrite).
 
 Commands (once approved), e.g. `uv run scripts/04_run_experiments.py --dataset abt-buy --methods llm_haiku45 --transformations original,ciphered_letters,ciphered_words,all_ciphered` (the 30% default applies), per dataset. After each run, check that its query ids equal Sonnet's on Abt-Buy and Amazon-Google.
 
@@ -591,6 +591,12 @@ Why: R2 D5 asked for Ditto or DeepMatcher, and Ditto was the strongest model in 
   - Full run restarted 2026-11-21 with warmup on all three datasets (regime A fold 0 retrained under the new settings; the regime B Ciphered Words fold 0 retest is kept). A watcher flags any fit whose final-epoch loss is above 0.25. Then `05`, `06`, and the D.8 check.
   - **Paused 2026-11-22 (John, away about a week): 40 of 45 fits done.** Abt-Buy and Amazon-Google are complete; their `results/{ds}/ditto_style{,_matched}/` files are committed (fa4d0e2). WDC: folds 0–2 complete (regimes A and B), fold 3 regime A complete; left are fold 3 regime B (Ciphered Words, all_ciphered) and all of fold 4, 5 fits, about 1 h. Largest final-epoch loss across the 39 finished fits is 0.083 (no collapse). The WDC fold checkpoints (34 files, all readable) are in `checkpoints/ditto/wdc-products/` (gitignored, on disk). The per-fit log JSON for WDC is written only when the dataset finishes, so the console log (losses and validation top-1 for every epoch) is copied to `checkpoints/ditto/console_20261121_full2_paused.log`, and the warmup retest to `console_20261121_warmup_test.log`.
   - **Resume:** `uv run scripts/04b_ditto_style.py --dataset wdc-products` (skips every finished fold and condition, then writes the seven `ditto_style` and three `ditto_style_matched` WDC files). Then `05`, `06`, and the D.8 check. Not run yet, per John.
+  - **Done 2026-11-28 (resumed after John's break).** The 5 remaining WDC fits ran (log `checkpoints/ditto/console_20261128_resume.log`). All 45 fits accounted for (35 in the per-dataset JSON logs, the 10 earlier WDC fits in `console_20261121_full2_paused.log`); largest final-epoch loss 0.083, none collapsed. Best epochs spread over 1–5 (mostly 2–4). `05` and `06` rerun: 30 new rows in each of `cv_results.csv` and `summary.csv`; every existing row identical (max change 0.0). The 06 warning "WDC Products: unexpected counts in 16 runs: [300]" is the 30% LLM runs, as before.
+  - CV F1, `ditto_style` (regime A) / `ditto_style_matched` (regime B) / TF-IDF:
+    - Abt-Buy: Original 0.921 / – / 0.697; Ciphered Letters 0.860; Ciphered Words 0.620 / 0.715 / 0.700; Scrambled 0.688; desc_ciphered 0.875; ids_ciphered 0.719; all_ciphered 0.666 / 0.752 / 0.696.
+    - Amazon-Google: Original 0.860 / – / 0.808; Ciphered Letters 0.750; Ciphered Words 0.797 / 0.835 / 0.807; Scrambled 0.797; desc_ciphered 0.797; ids_ciphered 0.858; all_ciphered 0.788 / 0.835 / 0.808.
+    - WDC: Original 0.793 / – / 0.653; Ciphered Letters 0.771; Ciphered Words 0.618 / 0.675 / 0.654; Scrambled 0.737; desc_ciphered 0.751; ids_ciphered 0.745; all_ciphered 0.705 / 0.730 / 0.653.
+  - Interpretation (the plan's prediction test, placement in the paper) is for the interpretation stopping point, with John.
 
 ## Definition of done
 
