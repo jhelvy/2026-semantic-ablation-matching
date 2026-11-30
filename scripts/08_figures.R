@@ -37,22 +37,32 @@ tfidf_color <- '#980000FF'
 # The four v1 conditions shown in the overview figures. The factorial cells
 # (desc_ciphered, ids_ciphered, all_ciphered) get their own figure later.
 v1_conditions <- c('original', 'ciphered_letters', 'ciphered_words', 'scrambled')
-# Two groups of ablations (decided 2026-11-10): Ciphered Letters and Scrambled can
-# be read by a capable model (decode test, 09_decode_test.py), so they are
-# "meaning readable"; Ciphered Words removes meaning. Levels run bottom to top,
-# so the meaning-removed condition sits at the bottom, below a dotted divider.
+# Three kinds of ablation (decided 2026-11-28, paper plan.md): Scrambled can be
+# read by a capable model (decode test, 09_decode_test.py); Ciphered Letters keeps
+# spelling similarity (edit distance between strings is unchanged, so character-
+# level matchers score as on Original); Ciphered Words removes meaning and keeps
+# only whole-token identity. Levels run bottom to top, so the meaning-removed
+# condition sits at the bottom, below a dotted divider.
 ablation_levels <- c('Ciphered Words', 'Scrambled', 'Ciphered Letters')
 ablation_labels <- c(
-  'Ciphered Letters' = 'Ciphered Letters\n(readable)',
+  'Ciphered Letters' = 'Ciphered Letters\n(spelling kept)',
   'Scrambled' = 'Scrambled\n(readable)',
   'Ciphered Words' = 'Ciphered Words\n(meaning removed)'
 )
 condition_legend <- c(
   'Original' = 'Original',
-  'Ciphered Letters' = 'Ciphered Letters (readable)',
+  'Ciphered Letters' = 'Ciphered Letters (spelling kept)',
   'Ciphered Words' = 'Ciphered Words (meaning removed)',
   'Scrambled' = 'Scrambled (readable)'
 )
+
+# Dataset names as the paper writes them.
+dataset_labels <- c(
+  'abt-buy' = 'Abt-Buy',
+  'amazon-google' = 'Amazon-Google',
+  'wdc-products' = 'WDC'
+)
+label_dataset <- function(x) factor(dataset_labels[x], levels = dataset_labels)
 
 # Method lineup (PLAN.md, "Method lineup"): semantic methods are the object of
 # study and go in the main figures; TF-IDF is the lexical control, drawn there
@@ -109,7 +119,7 @@ clean_labels <- function(d) {
         method == 'sentence_transformer' ~ 'Transformer',
         .default = str_replace_all(method, "_", " ") |> str_to_title()
       ),
-      dataset = str_replace_all(dataset, "-", " ") |> str_to_title(),
+      dataset = label_dataset(dataset),
       transformation = str_replace_all(transformation, "_", " ") |>
         str_to_title()
     )
@@ -256,11 +266,11 @@ f1_plot <- function(d, tfidf_line = FALSE) {
 
 # Main text: semantic methods, TF-IDF as a dashed reference line.
 f1_plot(cv_v1 |> filter(method_raw %in% semantic_methods), tfidf_line = TRUE)
-save_fig('f1_comparison.png', width = 8, height = 8)
+save_fig('f1_comparison.png', width = 10, height = 8)
 
 # Appendix: lexical methods (TF-IDF is an ordinary row here).
 f1_plot(cv_v1 |> filter(method_raw %in% lexical_methods))
-save_fig('f1_comparison_lexical.png', width = 8, height = 9.5)
+save_fig('f1_comparison_lexical.png', width = 10, height = 9.5)
 
 # Plot 2: Precision-recall scatter ----------------------------------------------
 # Cross-validated operating point from cv_results.csv, consistent with the F1
@@ -324,10 +334,10 @@ pr_plot <- function(d, tfidf_points = FALSE) {
 }
 
 pr_plot(cv_v1 |> filter(method_raw %in% semantic_methods), tfidf_points = TRUE)
-save_fig('precision_recall_scatter.png', width = 8, height = 10)
+save_fig('precision_recall_scatter.png', width = 10, height = 10)
 
 pr_plot(cv_v1 |> filter(method_raw %in% lexical_methods))
-save_fig('precision_recall_scatter_lexical.png', width = 8, height = 12)
+save_fig('precision_recall_scatter_lexical.png', width = 10, height = 12)
 
 # Plot 3 (the v1 GPT-4o vs GPT-4o-mini robustness figure, llm_robustness.png)
 # was removed 2026-11-10: candidate_list_robustness.png (Plot 7) replaces it.
@@ -350,7 +360,7 @@ if (!any(cv_scale$method == 'llm_sonnet55')) {
   cv_scale <- cv_scale |>
     mutate(
       model = factor(scale_methods[method], levels = scale_methods),
-      dataset = str_replace_all(dataset, "-", " ") |> str_to_title(),
+      dataset = label_dataset(dataset),
       group = case_when(
         transformation == 'original' ~ 'Baseline',
         transformation %in% v1_conditions ~ 'v1 transforms',
@@ -363,7 +373,7 @@ if (!any(cv_scale$method == 'llm_sonnet55')) {
 
   tfidf_scale_ref <- cv_raw |>
     filter(method == 'tfidf__sonnet30', transformation == 'original') |>
-    mutate(dataset = str_replace_all(dataset, "-", " ") |> str_to_title()) |>
+    mutate(dataset = label_dataset(dataset)) |>
     select(dataset, tfidf_f1 = f1_mean)
   tfidf_scale_label <- tfidf_scale_ref |>
     mutate(group = factor('Baseline', levels = levels(cv_scale$group)))
@@ -421,7 +431,7 @@ if (!any(cv_scale$method == 'llm_sonnet55')) {
     ) +
     panel_border()
 
-  save_fig('llm_scale_check.png', width = 8, height = 7)
+  save_fig('llm_scale_check.png', width = 10, height = 7)
 }
 
 # Plot 6: 2x2 factorial — descriptive words x identifiers ----------------------
@@ -456,7 +466,7 @@ if (n_distinct(cv_factorial$transformation) < 4) {
 } else {
   # Direct labels for the two description lines, top row only.
   factorial_label <- cv_factorial |>
-    filter(method == levels(method)[1], dataset == 'Abt Buy', identifiers == 'Ciphered') |>
+    filter(method == levels(method)[1], dataset == 'Abt-Buy', identifiers == 'Ciphered') |>
     mutate(label = paste('Descriptions', str_to_lower(descriptions)))
   factorial_dodge <- position_dodge(width = 0.15)
 
@@ -499,7 +509,7 @@ if (n_distinct(cv_factorial$transformation) < 4) {
     ) +
     facet_grid(method ~ dataset) +
     scale_color_manual(values = desc_colors) +
-    scale_x_discrete(expand = expansion(add = c(0.5, 1.1))) +
+    scale_x_discrete(expand = expansion(add = c(0.5, 1.5))) +
     scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.25)) +
     labs(
       x = 'Identifiers',
@@ -522,7 +532,7 @@ if (n_distinct(cv_factorial$transformation) < 4) {
     ) +
     panel_border()
 
-  save_fig('factorial_2x2.png', width = 8, height = 9)
+  save_fig('factorial_2x2.png', width = 10, height = 9)
 }
 
 # Plot 7: candidate-list robustness — ordered k=50 vs ordered k=10 -------------
@@ -543,7 +553,7 @@ cv_k <- cv_raw |>
   inner_join(k_lookup, by = 'method') |>
   filter(transformation %in% v1_conditions) |>
   mutate(
-    dataset = str_replace_all(dataset, "-", " ") |> str_to_title(),
+    dataset = label_dataset(dataset),
     transformation = factor(
       all_conditions[transformation],
       levels = rev(c('Original', 'Ciphered Letters', 'Ciphered Words', 'Scrambled'))

@@ -13,6 +13,10 @@ Reads the saved per-query results (no API calls) and writes five tables.
      chose candidate 1), llm_correct_answered / tfidf_top1_correct_answered (both
      accuracies on the queries the LLM answered, status ok), and the 2x2 of LLM vs TF-IDF top-1 correct/incorrect
      (both, llm_only, tfidf_only, neither; shares of all queries);
+   * fixes and breaks on answered queries (status ok): llm_only_answered = the LLM is
+     right where TF-IDF's top-1 is wrong (it fixes the ranker), tfidf_only_answered =
+     the LLM is wrong where TF-IDF's top-1 is right (it breaks a correct pick).
+     Shares of answered queries, so abstentions are not counted as breaks;
    * CV F1 on all queries and on queries whose true match made the shortlist;
    * unique shared identifier (R2 D2): uid_share = share of queries where the query
      and its true match share an identifier piece that no other shortlisted candidate
@@ -56,6 +60,10 @@ Reads the saved per-query results (no API calls) and writes five tables.
    * vs_tfidf_top1_answered: the same, on the queries the LLM answered (status ok);
       descriptive, since the model chooses which queries it answers;
    * model_gap: one main LLM minus another, same condition.
+   Ditto-style (04b; ditto_style = regime A, trained on Original; ditto_style_matched
+   = regime B, trained on the ablated condition) gets vs_tfidf_top1 and drop (A only),
+   plus regime_gap (B minus A), model_gap (GPT-6 Luna minus A), and
+   vs_tfidf_top1_sonnet30 (A on the shared 30% subsample that the other LLMs ran on).
    Metrics: accuracy (correct top pick) and F1 at a fixed threshold (the
    F1-optimal tau on the full set for each arm). The reported F1 values stay the
    CV F1 from 05; the fixed-tau F1 is only used to put a CI on differences.
@@ -81,6 +89,7 @@ from lib.paths import DATA, RESULTS as RES  # noqa: E402
 
 STATUSES = ["ok", "no_match", "refusal", "parse_fail", "truncated", "api_error"]
 REF_MODELS = ["llm_haiku55", "llm_sonnet55", "llm_gpt6luna"]
+DITTO = ["ditto_style", "ditto_style_matched"]   # regimes A and B (04b)
 COMPARE = ["tfidf", "sentence_transformer", "openai_embeddings"] + REF_MODELS
 RECALL_K = [1, 5, 10, 20, 50]
 N_BINS, N_BOOT, SEED = 5, 2000, 42
@@ -160,6 +169,8 @@ def instance_row(df, truth, uid):
         picked_top1=(picked[answered] == 1).mean() if answered.any() else np.nan,
         llm_correct_answered=llm_ok[answered].mean() if answered.any() else np.nan,
         tfidf_top1_correct_answered=tf_ok[answered].mean() if answered.any() else np.nan,
+        llm_only_answered=(llm_ok & ~tf_ok)[answered].mean() if answered.any() else np.nan,
+        tfidf_only_answered=(~llm_ok & tf_ok)[answered].mean() if answered.any() else np.nan,
         both=(llm_ok & tf_ok).mean(),
         llm_only=(llm_ok & ~tf_ok).mean(),
         tfidf_only=(~llm_ok & tf_ok).mean(),
@@ -268,6 +279,13 @@ def main():
             if runs:
                 psize += prompt_size_rows(ds, m, runs)
 
+        ditto = {}   # (method, t) -> arm vectors, Ditto-style regimes A and B
+        for m in DITTO:
+            for t in TRANS:
+                df = read(ds, m, t)
+                if df is not None:
+                    ditto[(m, t)] = arm(df, truth)
+
         for t in TRANS:
             # shortlist recall at each k (Luna main run: k=50, and present for every condition)
             df = read(ds, "llm_gpt6luna", t)
@@ -316,6 +334,20 @@ def main():
             for x, y in combinations(REF_MODELS, 2):
                 if (x, t) in arms and (y, t) in arms:
                     add("model_gap", x, y, t, arms[(x, t)], arms[(y, t)], ["acc", "f1"])
+
+        A, B = DITTO
+        for (m, t), a in ditto.items():
+            add("vs_tfidf_top1", m, "tfidf_top1", t, a, a, ["acc_vs_top1"])
+            if m == A and t != "original" and (A, "original") in ditto:
+                add("drop", f"{A}:original", f"{A}:{t}", t, ditto[(A, "original")], a, ["acc", "f1"])
+            if m == B and t != "original" and (A, t) in ditto:
+                add("regime_gap", B, A, t, a, ditto[(A, t)], ["acc", "f1"])
+            if m == A and ("llm_gpt6luna", t) in arms:
+                add("model_gap", "llm_gpt6luna", A, t, arms[("llm_gpt6luna", t)], a, ["acc", "f1"])
+            if m == A and ("llm_sonnet55", t) in arms:
+                # on the shared 30% subsample, for the six-model table
+                sub = a.loc[a.index.intersection(arms[("llm_sonnet55", t)].index)]
+                add("vs_tfidf_top1_sonnet30", m, "tfidf_top1", t, sub, sub, ["acc_vs_top1"])
 
     outputs = {
         "instance_analysis.csv": pd.DataFrame(inst),
